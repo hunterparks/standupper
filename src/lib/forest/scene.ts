@@ -43,7 +43,10 @@ export interface ForestOptions {
 	/** The standup's accent color (hex), used for the Next plank and the timer. */
 	accent: string;
 	standupName: string;
+	/** OS-level prefers-reduced-motion: skips particles and shortens walks too. */
 	reducedMotion: boolean;
+	/** Hold the camera steady: no idle breathing or walking bob. */
+	steadyCamera: boolean;
 	/** Seconds to walk the distance between two neighboring sign trees. */
 	walkSeconds: number;
 	onAction: (action: ForestAction) => void;
@@ -1055,6 +1058,10 @@ export class ForestScene {
 		}
 	}
 
+	private get cameraBob() {
+		return !this.opts.reducedMotion && !this.opts.steadyCamera;
+	}
+
 	private updateCamera(dt: number, t: number) {
 		const trip = this.trip;
 		if (trip) {
@@ -1067,7 +1074,7 @@ export class ForestScene {
 			const pos = trailEye(z).add(offset);
 			// Footsteps
 			const walk = Math.sin(trip.t * Math.PI);
-			if (!this.opts.reducedMotion) {
+			if (this.cameraBob) {
 				pos.y += Math.sin(trip.t * trip.duration * 8.5) * 0.045 * walk;
 				pos.x += Math.sin(trip.t * trip.duration * 4.25) * 0.03 * walk;
 			}
@@ -1096,7 +1103,7 @@ export class ForestScene {
 			const k = 1 - Math.exp(-dt * 5);
 			this.camera.position.lerp(pose.pos, k);
 			this.look.lerp(pose.look, k);
-			if (!this.opts.reducedMotion) this.camera.position.y += Math.sin(t * 0.9) * 0.012;
+			if (this.cameraBob) this.camera.position.y += Math.sin(t * 0.9) * 0.012;
 		}
 
 		// A little parallax from the pointer

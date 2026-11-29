@@ -53,6 +53,7 @@ export interface Standup {
 	color: AccentColor;
 	theme: ThemeChoice;
 	walk_seconds: number; // 3D standup: seconds to walk between sign trees
+	reduce_motion: boolean; // 3D standup: hold the camera steady (no bobbing)
 }
 
 /** Allowed range and default for Standup.walk_seconds. */
@@ -92,6 +93,7 @@ export interface UpdateStandupRequest {
 	color?: AccentColor;
 	theme?: ThemeChoice;
 	walk_seconds?: number;
+	reduce_motion?: boolean;
 }
 
 export interface StandupSession {

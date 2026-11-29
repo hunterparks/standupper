@@ -72,6 +72,7 @@
 						standupName: data.standup.name,
 						reducedMotion,
 						walkSeconds: data.standup.walk_seconds,
+						steadyCamera: data.standup.reduce_motion,
 						onAction: handleAction
 					});
 				} catch (err) {

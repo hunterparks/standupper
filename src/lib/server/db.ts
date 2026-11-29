@@ -19,6 +19,7 @@ interface StandupRow {
 	color: string;
 	theme: string;
 	walk_seconds: number;
+	reduce_motion: number;
 }
 
 interface UserRow {
@@ -40,7 +41,8 @@ const toStandup = (row: StandupRow): Standup => ({
 	theme: THEME_CHOICES.includes(row.theme as ThemeChoice)
 		? (row.theme as ThemeChoice)
 		: 'automatic',
-	walk_seconds: row.walk_seconds ?? WALK_SECONDS_DEFAULT
+	walk_seconds: row.walk_seconds ?? WALK_SECONDS_DEFAULT,
+	reduce_motion: Boolean(row.reduce_motion)
 });
 
 const toUser = (row: UserRow): User => ({
@@ -67,7 +69,8 @@ export async function createStandup(db: D1Database, data: CreateStandupRequest):
 		timer_duration_minutes: 1,
 		color: 'green',
 		theme: 'automatic',
-		walk_seconds: WALK_SECONDS_DEFAULT
+		walk_seconds: WALK_SECONDS_DEFAULT,
+		reduce_motion: false
 	};
 }
 
@@ -99,6 +102,10 @@ export async function updateStandup(
 	if (data.walk_seconds !== undefined) {
 		updates.push('walk_seconds = ?');
 		values.push(data.walk_seconds);
+	}
+	if (data.reduce_motion !== undefined) {
+		updates.push('reduce_motion = ?');
+		values.push(data.reduce_motion ? 1 : 0);
 	}
 	if (updates.length === 0) return null;
 

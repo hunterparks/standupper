@@ -85,8 +85,10 @@
 		}
 	};
 
-	// Optimistically applies a color/theme change, rolling back on failure.
-	const handleUpdateAppearance = async (patch: Pick<UpdateStandupRequest, 'color' | 'theme'>) => {
+	// Optimistically applies a color/theme/motion change, rolling back on failure.
+	const handleUpdateAppearance = async (
+		patch: Pick<UpdateStandupRequest, 'color' | 'theme' | 'reduce_motion'>
+	) => {
 		if (!session) return;
 		const prevStandup = session.standup;
 		const changed = (Object.keys(patch) as (keyof typeof patch)[]).some(
@@ -367,6 +369,25 @@
 										} right now.`}
 									</p>
 								{/if}
+
+								<!-- svelte-ignore a11y_label_has_associated_control -->
+								<label class="f-label mt-5">3D: reduce motion</label>
+								<div class="seg-wrap">
+									{#each [false, true] as on (on)}
+										{@const selected = on === (session?.standup.reduce_motion ?? false)}
+										<button
+											type="button"
+											onclick={() => handleUpdateAppearance({ reduce_motion: on })}
+											aria-pressed={selected}
+											class="seg-btn {selected ? 'seg-btn--on' : ''}"
+										>
+											{on ? 'On' : 'Off'}
+										</button>
+									{/each}
+								</div>
+								<p class="mono t-faint mt-2 text-xs">
+									Holds the 3D standup's camera steady instead of gently bobbing.
+								</p>
 							</form>
 						{/if}
 					</div>

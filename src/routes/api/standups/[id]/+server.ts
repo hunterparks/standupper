@@ -37,6 +37,10 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 		}
 	}
 
+	if (data.reduce_motion !== undefined && typeof data.reduce_motion !== 'boolean') {
+		return fail(400, 'reduce_motion must be a boolean');
+	}
+
 	const standup = await updateStandup(db(), params.id, data);
 	return standup ? json(standup) : fail(404, 'Standup not found');
 };
