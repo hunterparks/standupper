@@ -12,6 +12,7 @@ import {
 	pickTreeKind,
 	plantTree
 } from './chunk.ts';
+import { BearAttack } from './bear.ts';
 import { createRainbow, createSky, Fireworks, Particles, sunDirection } from './effects.ts';
 import {
 	FONT_DISPLAY,
@@ -113,8 +114,10 @@ class Station {
 	readonly frame = new THREE.Object3D();
 	readonly lanternPos = new THREE.Vector3();
 	name: string | null = null;
+	/** A bear tore this sign off; keep it gone while the station is in the past. */
+	ripped = false;
 	private sign: SignCanvas;
-	private board: THREE.Mesh;
+	readonly board: THREE.Mesh;
 	private disposables: { dispose(): void }[] = [];
 
 	constructor(
@@ -276,7 +279,7 @@ class Station {
 
 	setFace(name: string | null, label: string) {
 		this.name = name;
-		this.board.visible = !!name;
+		this.board.visible = !!name && !this.ripped;
 		if (!name) return;
 		this.sign.draw({
 			seed: this.k + 11,
@@ -425,6 +428,10 @@ interface Plank {
 	hover: number;
 	kick: number;
 	kickVel: number;
+	h: number;
+	baseY: number;
+	/** Set when the board above is torn away: the plank drops this far and topples. */
+	fall: { dist: number; tilt: number; spin: number } | null;
 }
 
 interface PlankSpec {
@@ -456,6 +463,9 @@ class Controls {
 	}[] = [];
 	private fill: THREE.Mesh;
 	private fillMat: THREE.MeshStandardMaterial;
+	/** The timer groove and fill, routed into the name board (they leave with it). */
+	readonly timerParts: THREE.Object3D[];
+	private fallT = 0;
 	private progress: number | null = 0;
 	private shown = 0;
 	private drop = 1;
@@ -488,6 +498,7 @@ class Controls {
 		this.fill.position.set(-0.94, BOARD_Y - 0.36, 0.36 + 0.055);
 		this.fill.scale.x = 0.0001;
 		this.group.add(groove, this.fill);
+		this.timerParts = [groove, this.fill];
 		this.disposables.push(grooveGeo, grooveMat, fillGeo, this.fillMat);
 
 		// Two arrow signs above the board point on down the trail
@@ -589,6 +600,7 @@ class Controls {
 
 			const pivot = new THREE.Group();
 			pivot.position.set(x, pivotY, 0.36 + 0.07 + row * 0.03);
+			pivot.userData.baseY = pivotY;
 			const mesh = new THREE.Mesh(geo, [material, this.edgeMat]);
 			mesh.position.y = -drop - h / 2;
 			mesh.castShadow = true;
@@ -614,7 +626,10 @@ class Controls {
 				enabled: spec.enabled,
 				hover: 0,
 				kick: 0,
-				kickVel: 0
+				kickVel: 0,
+				h,
+				baseY: mesh.position.y,
+				fall: null
 			});
 		});
 
@@ -631,8 +646,26 @@ class Controls {
 		plank.kickVel -= 2.2;
 	}
 
+	/** The board they hang from is gone: let the planks drop to the ground. */
+	dropPlanks() {
+		this.group.updateMatrixWorld(true);
+		const r = rng(Date.now());
+		this.fallT = 0;
+		for (const p of this.planks) {
+			p.mesh.getWorldPosition(_v);
+			const bottom = _v.y - p.h / 2;
+			const ground = terrainHeight(_v.x, _v.z) - 0.05;
+			p.fall = {
+				dist: Math.max(0, bottom - ground),
+				tilt: -(1.2 + r() * 0.3),
+				spin: (r() - 0.5) * 0.5
+			};
+		}
+	}
+
 	/** Swing the planks in from above when arriving at a new tree. */
 	show() {
+		for (const p of this.planks) this.unfall(p);
 		this.group.visible = true;
 		this.shown = 0;
 		this.drop = 0;
@@ -663,7 +696,9 @@ class Controls {
 				this.progress >= 1 ? 0.55 + 0.45 * Math.sin(t * 5) ** 2 : 0.55;
 		}
 
+		this.fallT += dt;
 		this.planks.forEach((p, i) => {
+			if (p.fall) return this.updateFall(p, i);
 			const target = p === hovered && p.enabled ? 1 : 0;
 			p.hover += (target - p.hover) * Math.min(1, dt * 12);
 			// Damped spring for presses
@@ -678,6 +713,32 @@ class Controls {
 			p.mesh.position.z = p.hover * 0.05;
 			p.material.emissiveIntensity = p.baseGlow + p.hover * 0.22;
 		});
+	}
+
+	private updateFall(p: Plank, i: number) {
+		const f = p.fall!;
+		const t = Math.max(0, this.fallT - i * 0.07);
+		const d = Math.min(f.dist, 0.5 * 9.8 * t * t);
+		const landedAt = Math.sqrt((2 * f.dist) / 9.8);
+		// Once it hits the ground, topple onto its back around the bottom edge.
+		const a = f.tilt * easeInOut(Math.min(1, Math.max(0, (t - landedAt) / 0.35)));
+		p.pivot.position.y = p.pivot.userData.baseY - d;
+		p.pivot.rotation.set(0, 0, 0);
+		p.mesh.rotation.set(a, f.spin * Math.abs(a), 0);
+		p.mesh.position.set(0, p.baseY - (p.h / 2) * (1 - Math.cos(a)), (p.h / 2) * -Math.sin(a));
+		p.pivot.scale.setScalar(1);
+		p.material.emissiveIntensity = p.baseGlow;
+		// The ropes went with the board.
+		for (const c of p.pivot.children) if (c !== p.mesh) c.visible = false;
+	}
+
+	private unfall(p: Plank) {
+		if (!p.fall) return;
+		p.fall = null;
+		p.pivot.position.y = p.pivot.userData.baseY;
+		p.mesh.rotation.set(0, 0, 0);
+		p.mesh.position.set(0, p.baseY, 0);
+		for (const c of p.pivot.children) c.visible = true;
 	}
 
 	dispose() {
@@ -723,6 +784,7 @@ export class ForestScene {
 	private names: string[] = [];
 	private canPrevious = false;
 	private disposed = false;
+	private bear: BearAttack | null = null;
 
 	constructor(
 		private container: HTMLElement,
@@ -882,6 +944,7 @@ export class ForestScene {
 		const labels = ['NOW SPEAKING', 'ON DECK', 'IN THE HOLE'];
 		for (const [k, st] of this.stations) {
 			const i = k - step;
+			if (i >= 0) st.ripped = false;
 			if (i < 0) st.setFace(st.name, 'ALREADY SPOKE');
 			else if (i < names.length) st.setFace(names[i], labels[i] ?? 'COMING UP');
 			else st.setFace(null, '');
@@ -907,6 +970,41 @@ export class ForestScene {
 		return this.travel({ kind: 'finish', k: this.step });
 	}
 
+	/**
+	 * "Experience bij!": a bear comes out of the woods and carries off the
+	 * current speaker's sign (and the planks hanging from it). Resolves once
+	 * it has gone; call before setLineup moves on.
+	 */
+	bijBear(): Promise<void> {
+		const st = this.stations.get(this.step);
+		if (this.opts.reducedMotion || this.trip || !st || this.anchor.kind !== 'station') {
+			return Promise.resolve();
+		}
+		this.hovered = null;
+		this.renderer.domElement.style.cursor = '';
+		this.bear?.cancel();
+		const dir = stationSide(this.step) === -1 ? 1 : -1;
+		const bear = new BearAttack(
+			this.scene,
+			st.frame,
+			new THREE.Vector3(0, BOARD_Y, 0.36),
+			[st.board, ...this.controls.timerParts],
+			BOARD_H / 2,
+			dir,
+			() => this.controls.dropPlanks(),
+			() => {
+				// Synchronous, so the restored board never renders for a frame.
+				st.ripped = true;
+				st.board.visible = false;
+				this.controls.hide();
+			}
+		);
+		this.bear = bear;
+		return bear.done.then(() => {
+			if (this.bear === bear) this.bear = null;
+		});
+	}
+
 	/** Timer progress 0–1, or null for an untimed (indeterminate) standup. */
 	setProgress(p: number | null) {
 		this.controls.setProgress(p);
@@ -923,6 +1021,7 @@ export class ForestScene {
 		el.removeEventListener('pointerup', this.onPointerUp);
 		el.removeEventListener('pointerleave', this.onPointerLeave);
 		this.trip?.resolve();
+		this.bear?.cancel();
 		for (const [, c] of this.chunks) disposeChunk(this.kit, c);
 		for (const [, s] of this.stations) s.dispose();
 		for (const d of this.disposables) d.dispose();
@@ -1171,7 +1270,7 @@ export class ForestScene {
 	}
 
 	private pick(): Plank | null {
-		if (this.trip || !this.controls.group.visible) return null;
+		if (this.trip || this.bear || !this.controls.group.visible) return null;
 		this.raycaster.setFromCamera(this.pointer, this.camera);
 		const hits = this.raycaster.intersectObjects(
 			this.controls.planks.map((p) => p.mesh),
@@ -1261,6 +1360,7 @@ export class ForestScene {
 		if (this.lanternLight)
 			this.lanternLight.intensity = 5 + 0.8 * Math.sin(t * 11) * Math.sin(t * 6.7);
 		this.controls.update(dt, t, this.hovered);
+		if (this.bear && !this.bear.update(dt)) this.bear = null;
 
 		this.renderer.render(this.scene, this.camera);
 	};

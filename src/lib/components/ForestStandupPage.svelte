@@ -163,10 +163,13 @@
 	};
 
 	// "Experience bij!": drop the current speaker from this standup and mark
-	// them inactive for future ones.
-	const handleBij = () => {
+	// them inactive for future ones. A bear makes off with their sign first.
+	const handleBij = async () => {
 		const [current, ...rest] = userQueue;
 		markInactive(current);
+		clearInterval(timer);
+		walking = true;
+		await forest?.bijBear();
 		userQueue = rest;
 		if (rest.length === 0) return finish();
 		step += 1;
