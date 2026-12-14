@@ -14,6 +14,8 @@ const REAR = 1.25;
 const FUR = '#5b3a24';
 const MUZZLE = '#a77a52';
 const DARK = '#1b1410';
+const HAT_RED = '#c8202a';
+const HAT_TRIM = '#f4f4f0';
 
 // Timeline (seconds)
 const T_ARRIVE = 2.0;
@@ -37,7 +39,7 @@ class BearModel {
 	readonly backLegs: THREE.Group[] = [];
 	private disposables: { dispose(): void }[] = [];
 
-	constructor() {
+	constructor(santaHat = false) {
 		const fur = new THREE.MeshStandardMaterial({ color: FUR, roughness: 1, flatShading: true });
 		const muzzle = new THREE.MeshStandardMaterial({
 			color: MUZZLE,
@@ -82,6 +84,7 @@ class BearModel {
 		}
 		this.mouth.position.set(0, -0.2, 0.42);
 		this.head.add(this.mouth);
+		if (santaHat) this.addSantaHat(ball);
 
 		const addLeg = (x: number, z: number, list: THREE.Group[]) => {
 			const pivot = new THREE.Group();
@@ -97,6 +100,49 @@ class BearModel {
 		for (const s of [-1, 1]) addLeg(s * 0.29, 0.22, this.backLegs);
 
 		this.root.scale.setScalar(SCALE);
+	}
+
+	/** A floppy Santa hat perched between the ears, tip drooping back. */
+	private addSantaHat(ball: THREE.BufferGeometry) {
+		const red = new THREE.MeshStandardMaterial({
+			color: HAT_RED,
+			roughness: 0.9,
+			flatShading: true
+		});
+		const trim = new THREE.MeshStandardMaterial({
+			color: HAT_TRIM,
+			roughness: 1,
+			flatShading: true
+		});
+		const cone = new THREE.CylinderGeometry(0.1, 0.19, 0.26, 9);
+		cone.translate(0, 0.13, 0);
+		const tip = new THREE.CylinderGeometry(0.015, 0.1, 0.24, 9);
+		tip.translate(0, 0.12, 0);
+		const brim = new THREE.TorusGeometry(0.18, 0.055, 6, 14);
+		brim.rotateX(Math.PI / 2);
+		this.disposables.push(red, trim, cone, tip, brim);
+
+		const hat = new THREE.Group();
+		hat.position.set(0, 0.21, -0.03);
+		hat.rotation.set(-0.3, 0, 0.12);
+		this.head.add(hat);
+		const mesh = (parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material) => {
+			const m = new THREE.Mesh(geo, mat);
+			m.castShadow = true;
+			parent.add(m);
+			return m;
+		};
+		mesh(hat, brim, trim);
+		mesh(hat, cone, red);
+		// The top half flops over backwards and to one side.
+		const flop = new THREE.Group();
+		flop.position.y = 0.25;
+		flop.rotation.set(-1.0, 0, 0.35);
+		hat.add(flop);
+		mesh(flop, tip, red);
+		const pom = mesh(flop, ball, trim);
+		pom.position.y = 0.24;
+		pom.scale.setScalar(0.065);
 	}
 
 	/** rear: 0 on all fours, 1 standing. gait: walk cycle phase; stride: 0–1. */
@@ -129,7 +175,7 @@ class BearModel {
  */
 export class BearAttack {
 	readonly done: Promise<void>;
-	private bear = new BearModel();
+	private bear: BearModel;
 	private t = 0;
 	private gait = 0;
 	private resolve!: () => void;
@@ -161,8 +207,10 @@ export class BearAttack {
 		 * Called as the loot goes back where it came from, before the next frame
 		 * draws, so the caller can hide it without it flashing into view.
 		 */
-		private onDone: () => void = () => {}
+		private onDone: () => void = () => {},
+		santaHat = false
 	) {
+		this.bear = new BearModel(santaHat);
 		this.done = new Promise((r) => (this.resolve = r));
 		frame.updateMatrixWorld(true);
 		const at = (x: number, z: number) => frame.localToWorld(new THREE.Vector3(x, 0, z));

@@ -997,7 +997,8 @@ export class ForestScene {
 				st.ripped = true;
 				st.board.visible = false;
 				this.controls.hide();
-			}
+			},
+			this.theme.santaHat
 		);
 		this.bear = bear;
 		return bear.done.then(() => {

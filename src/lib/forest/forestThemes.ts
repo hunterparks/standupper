@@ -49,6 +49,8 @@ export interface ForestTheme {
 	rainbow: boolean;
 	/** Flower colors (for 'flowers', and marigold patches). */
 	flowers: string[];
+	/** The "Experience bij!" bear wears a Santa hat. */
+	santaHat: boolean;
 }
 
 const AUTUMN_FOLIAGE = [
@@ -88,7 +90,8 @@ const base: ForestTheme = {
 	bunting: null,
 	fireworks: false,
 	rainbow: false,
-	flowers: ['#ffffff', '#ffd84a', '#c9a0ff']
+	flowers: ['#ffffff', '#ffd84a', '#c9a0ff'],
+	santaHat: false
 };
 
 export const FOREST_THEMES: Record<ResolvedTheme, ForestTheme> = {
@@ -215,7 +218,8 @@ export const FOREST_THEMES: Record<ResolvedTheme, ForestTheme> = {
 		bark: '#4a3a30',
 		snowy: true,
 		particles: { kind: 'snow', colors: ['#ffffff'], count: 600 },
-		extras: ['rocks']
+		extras: ['rocks'],
+		santaHat: true
 	},
 
 	'new-year': {
